@@ -12,15 +12,22 @@
   .ph { margin: 22px auto; max-width: 560px; }
   .ph img { width: 100%; min-height: 120px; background: #eee; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.25); -webkit-touch-callout: default; }
   .dl { display: inline-block; margin-top: 10px; padding: 12px 26px; background: #1a73e8; color: #fff; border: 0; border-radius: 10px; font-size: 18px; text-decoration: none; }
+  #loading[hidden] { display: none; }
   .note { color: #777; font-size: 15px; }
+  #loading { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #loading div { background: #fff; border-radius: 16px; padding: 26px 34px; font-size: 22px; box-shadow: 0 4px 20px rgba(0,0,0,.3); }
+  #loading i { display: block; width: 44px; height: 44px; margin: 0 auto 14px; border: 5px solid #ddd; border-top-color: #1a73e8; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
-<div id="main"><h2>กำลังโหลดรูป… ⏳</h2></div>
+<div id="main"></div>
+<div id="loading"><div><i></i>กำลังโหลด… <span id="prog"></span></div></div>
 <script>
 // The Apps Script web app that stores the photos (same link as in the booth's admin > Drive).
 const SCRIPT = 'https://script.google.com/macros/s/AKfycbxE7zS0s7Y3kCeN2DRC7p6a-bPirB5L-YguhvFWeR7AlBFSgu7q6-ZIuUR7Thqf8wYu/exec';
 const main = document.getElementById('main');
+const loading = document.getElementById('loading'), prog = document.getElementById('prog');
 const id = new URLSearchParams(location.search).get('id') || '';
 // credentials 'omit': no Google cookies, so a phone signed into any Google account is treated as anonymous
 const get = q => fetch(`${SCRIPT}?id=${encodeURIComponent(id)}&${q}`, { credentials: 'omit' }).then(r => r.json());
@@ -32,16 +39,17 @@ const HELP = `<div class="help"><b>วิธีบันทึกรูปลง
 ⚠️ ถ้าสแกนผ่าน <b>LINE</b> หรือ <b>Facebook</b> แล้วบันทึกไม่ได้ ให้กดปุ่ม <b>⋯</b> มุมขวาบน → <b>"เปิดในเบราว์เซอร์"</b> (Safari / Chrome)</div>`;
 
 function waiting(text) {
+  loading.hidden = true;
   main.innerHTML = `<h2>${text}</h2><p>หน้านี้จะลองใหม่เองทุก 20 วินาที</p><button class="dl" onclick="location.reload()">ลองอีกครั้ง</button>`;
   setTimeout(() => location.reload(), 20000);
 }
 
 async function run() {
-  if (!/^[A-Za-z0-9]{10}$/.test(id)) { main.innerHTML = '<h2>ลิงก์ไม่ถูกต้อง</h2><p>กรุณาสแกน QR บนรูปอีกครั้ง</p>'; return; }
+  if (!/^[A-Za-z0-9]{10}$/.test(id)) { loading.hidden = true; main.innerHTML = '<h2>ลิงก์ไม่ถูกต้อง</h2><p>กรุณาสแกน QR บนรูปอีกครั้ง</p>'; return; }
   let list;
   try { list = await get('format=json'); } catch { return waiting('เชื่อมต่อไม่ได้ 📶'); }
   if (!list.ok || !list.files.length) return waiting('รูปกำลังอัปโหลด ⏳');
-  main.innerHTML = '<h2>รูปของคุณ 🎉</h2>' + HELP;
+  main.innerHTML = '<h2>รูปของคุณ 🎉</h2>';
   for (const name of list.files) {
     const label = name === 'print.jpg' ? 'รูปแบบที่พิมพ์' : 'รูปที่ ' + name.replace(/\D/g, '');
     const box = document.createElement('div');
@@ -51,6 +59,7 @@ async function run() {
   }
   const boxes = [...main.querySelectorAll('.ph')];
   for (const [i, name] of list.files.entries()) { // one at a time: the first photo shows quickly
+    prog.textContent = `(${i + 1}/${list.files.length})`;
     try {
       const f = await get('file=' + encodeURIComponent(name));
       const bytes = Uint8Array.from(atob(f.data), c => c.charCodeAt(0));
@@ -59,7 +68,8 @@ async function run() {
       boxes[i].querySelector('a').href = url;
     } catch { boxes[i].querySelector('b').textContent += ' (โหลดไม่สำเร็จ ลองเปิดหน้านี้ใหม่)'; }
   }
-  main.insertAdjacentHTML('beforeend', '<p class="note">ถ้ารูปยังไม่ครบ ลองเปิดลิงก์นี้ใหม่อีกครั้งภายหลัง</p>');
+  loading.hidden = true;
+  main.insertAdjacentHTML('beforeend', HELP + '<p class="note">ถ้ารูปยังไม่ครบ ลองเปิดลิงก์นี้ใหม่อีกครั้งภายหลัง</p>');
 }
 run();
 </script>
